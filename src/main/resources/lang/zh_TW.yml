@@ -85,6 +85,7 @@ messages:
       player-not-found: "&c未找到玩家: &f%player%"
       invalid-qq: "&c無效的QQ號碼: &f%qq%"
       force-bind-success: "&a已強制綁定: &f%player% &7(UUID: %uuid%) &a⇔ QQ: &f%qq%"
+      force-bind-fail: "&c強制綁定失敗，未能寫入資料庫: &f%player% &7(UUID: %uuid%)"
 
     bot:
       owner-not-found: "&c未找到玩家（假人擁有者）: &f%owner%"

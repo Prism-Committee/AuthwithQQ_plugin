@@ -219,7 +219,8 @@ public class DatabaseManager {
     return false;
   }
 
-  public void addGuest(UUID uuid, String name) {
+  public boolean addGuest(UUID uuid, String name) {
+    if (name == null || name.isEmpty()) return false;
     String n = normalizeName(name);
     String u = uuid != null ? uuid.toString() : offlinePlayerUuid(name).toString();
     try (Connection conn = getConnection();
@@ -228,9 +229,10 @@ public class DatabaseManager {
       p.setString(1, n);
       p.setString(2, u);
       p.setLong(3, System.currentTimeMillis());
-      p.executeUpdate();
+      return p.executeUpdate() > 0;
     } catch (SQLException e) {
       logger.log(Level.SEVERE, "Could not add guest", e);
+      return false;
     }
   }
 
@@ -297,14 +299,16 @@ public class DatabaseManager {
     }
   }
 
-  public void updateBinding(UUID uuid, long qq) {
+  public boolean updateBinding(UUID uuid, long qq) {
+    if (uuid == null) return false;
     try (Connection conn = getConnection();
          PreparedStatement p = conn.prepareStatement("UPDATE auth_players SET qq = ? WHERE uuid = ?")) {
       p.setLong(1, qq);
       p.setString(2, uuid.toString());
-      p.executeUpdate();
+      return p.executeUpdate() > 0;
     } catch (SQLException e) {
       logger.log(Level.SEVERE, "Could not update binding", e);
+      return false;
     }
   }
 

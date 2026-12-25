@@ -173,6 +173,9 @@ public class InternalWebServer {
   private class StatusHandler implements HttpHandler {
     @Override
     public void handle(HttpExchange exchange) throws IOException {
+      if (!authenticateWithResponse(exchange)) {
+        return;
+      }
       try {
         Future<JsonObject> future = Bukkit.getScheduler().callSyncMethod(plugin, () -> {
           JsonObject json = new JsonObject();
@@ -313,7 +316,13 @@ public class InternalWebServer {
       try (BufferedReader reader = new BufferedReader(
           new InputStreamReader(exchange.getRequestBody(), StandardCharsets.UTF_8))) {
         JsonObject body = gson.fromJson(reader, JsonObject.class);
-        String playerNameRaw = body.has("name") ? body.get("name").getAsString() : null;
+        if (body == null) {
+          sendResponse(exchange, 400, "{\"success\":false, \"error\":\"Invalid request body\"}");
+          return;
+        }
+        String playerNameRaw = (body.has("name") && !body.get("name").isJsonNull())
+            ? body.get("name").getAsString()
+            : null;
         if (!body.has("code") || body.get("code").isJsonNull()) {
           sendResponse(exchange, 400, "{\"success\":false, \"error\":\"Missing verification code\"}");
           return;
@@ -324,15 +333,32 @@ public class InternalWebServer {
         }
         String numericVerificationCode = body.get("code").getAsString();
         long qq = body.get("qq").getAsLong();
-        if (playerNameRaw == null || playerNameRaw.trim().isEmpty()) {
-          sendResponse(exchange, 400, "{\"success\":false, \"error\":\"Missing player name\"}");
-          return;
-        }
-        final String playerName = playerNameRaw.trim();
 
-        if (!plugin.isValidCode(numericVerificationCode, playerName)) {
-          sendResponse(exchange, 400, "{\"success\":false, \"error\":\"验证码无效或已过期\"}");
-          return;
+        final String playerName;
+        UUID resolvedPlayerUuid = null;
+        if (playerNameRaw == null || playerNameRaw.trim().isEmpty()) {
+          Future<Map<String, String>> playerInfoFuture = Bukkit.getScheduler().callSyncMethod(
+              plugin, () -> plugin.findPlayerInfoByCode(numericVerificationCode));
+          Map<String, String> playerInfo = playerInfoFuture.get();
+          if (playerInfo == null || playerInfo.get("name") == null || playerInfo.get("name").isEmpty()) {
+            sendResponse(exchange, 400, "{\"success\":false, \"error\":\"验证码无效或已过期\"}");
+            return;
+          }
+          playerName = playerInfo.get("name");
+          String uuidStr = playerInfo.get("uuid");
+          if (uuidStr != null && !uuidStr.isEmpty()) {
+            try {
+              resolvedPlayerUuid = UUID.fromString(uuidStr);
+            } catch (IllegalArgumentException ignored) {
+              // Fall back to DB lookup below
+            }
+          }
+        } else {
+          playerName = playerNameRaw.trim();
+          if (!plugin.isValidCode(numericVerificationCode, playerName)) {
+            sendResponse(exchange, 400, "{\"success\":false, \"error\":\"验证码无效或已过期\"}");
+            return;
+          }
         }
 
         int maxAccountsPerQq = plugin.getConfig().getInt("binding.max-accounts-per-qq", 1);
@@ -397,14 +423,22 @@ public class InternalWebServer {
                 entry.getValue().getAsString());
           }
         }
+        final UUID finalResolvedUuid = resolvedPlayerUuid;
         // Update guest status immediately if player is online
         Bukkit.getScheduler().runTask(plugin, () -> {
-          Player onlinePlayer = Bukkit.getPlayer(playerName);
+          Player onlinePlayer = finalResolvedUuid != null
+              ? Bukkit.getPlayer(finalResolvedUuid)
+              : Bukkit.getPlayer(playerName);
+          if (onlinePlayer == null) {
+            onlinePlayer = Bukkit.getPlayer(playerName);
+          }
           if (onlinePlayer != null) {
             plugin.getGuestListener().unmarkGuest(onlinePlayer.getUniqueId());
           } else {
             // Player not online, try to get UUID and update via handleBindingChange
-            UUID playerUuid = plugin.getDatabaseManager().getPlayerUuid(playerName);
+            UUID playerUuid = finalResolvedUuid != null
+                ? finalResolvedUuid
+                : plugin.getDatabaseManager().getPlayerUuid(playerName);
             if (playerUuid != null) {
               plugin.handleBindingChange(playerUuid, qq);
             }

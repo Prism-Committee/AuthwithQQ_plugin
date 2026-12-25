@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.cccece"
-version = "1.28.0-ob11"
+version = "1.28.0-ob12"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21

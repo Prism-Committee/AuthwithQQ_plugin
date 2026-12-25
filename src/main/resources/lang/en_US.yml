@@ -85,6 +85,7 @@ messages:
       player-not-found: "&cPlayer not found: &f%player%"
       invalid-qq: "&cInvalid QQ number: &f%qq%"
       force-bind-success: "&aForce bound: &f%player% &7(UUID: %uuid%) &a⇔ QQ: &f%qq%"
+      force-bind-fail: "&cFailed to force bind player to database: &f%player% &7(UUID: %uuid%)"
 
     bot:
       owner-not-found: "&cOwner player not found: &f%owner%"

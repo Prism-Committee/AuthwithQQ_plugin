@@ -210,7 +210,7 @@ public class AuthCommand implements CommandExecutor, TabCompleter {
       if (tempPlayerUuid == null) {
         // Try to get UUID from Bukkit if player is online or known
         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(playerName);
-        if (offlinePlayer != null && offlinePlayer.hasPlayedBefore()) {
+        if (offlinePlayer != null && (offlinePlayer.hasPlayedBefore() || offlinePlayer.isOnline())) {
           tempPlayerUuid = offlinePlayer.getUniqueId();
         }
       }
@@ -229,7 +229,15 @@ public class AuthCommand implements CommandExecutor, TabCompleter {
         return;
       }
 
-      plugin.getDatabaseManager().updateBinding(playerUuid, qq);
+      boolean ensured = plugin.getDatabaseManager().addGuest(playerUuid, playerName);
+      boolean updated = ensured && plugin.getDatabaseManager().updateBinding(playerUuid, qq);
+      if (!updated) {
+        sender.sendMessage(plugin.getMessageManager().getMessage(
+            "messages.auth.bind.force-bind-fail",
+            "&c强制绑定失败，未能写入数据库: &f%player% &7(UUID: %uuid%)",
+            new HashMap<String, String>() {{ put("%player%", playerName); put("%uuid%", playerUuid.toString()); put("%qq%", String.valueOf(qq)); }}));
+        return;
+      }
       plugin.handleBindingChange(playerUuid, qq); // Update player's guest status
       sender.sendMessage(plugin.getMessageManager().getMessage("messages.auth.bind.force-bind-success", new HashMap<String, String>() {{ put("%player%", playerName); put("%uuid%", playerUuid.toString()); put("%qq%", String.valueOf(qq)); }}));
     });
